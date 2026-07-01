@@ -19,23 +19,41 @@ function buildMediaHTML(url, title, mediaType) {
   return `<video class="apod-media" src="${url}" controls></video>`;
 }
 
+async function fetchAPOD() {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${API_KEY}`, {
+      signal: controller.signal,
+    });
+    return await response.json();
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function renderAPOD(data) {
+  const mediaHTML = buildMediaHTML(data.url, data.title, data.media_type);
+  document.querySelector('#app').innerHTML = `
+    <article class="apod-card">
+      <h1 class="apod-title">${data.title}</h1>
+      ${mediaHTML}
+      <p class="apod-explanation">${data.explanation}</p>
+    </article>
+  `;
+}
+
 async function loadAPOD() {
   try {
-    const response = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${API_KEY}`);
-    const data = await response.json();
-
-    const mediaHTML = buildMediaHTML(data.url, data.title, data.media_type);
-
-    document.querySelector('#app').innerHTML = `
-      <article class="apod-card">
-        <h1 class="apod-title">${data.title}</h1>
-        ${mediaHTML}
-        <p class="apod-explanation">${data.explanation}</p>
-      </article>
-    `;
+    renderAPOD(await fetchAPOD());
   } catch {
-    document.querySelector('#app').innerHTML =
-      '<p class="error">Could not load today\'s astronomy picture. Please check your connection and try again.</p>';
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    try {
+      renderAPOD(await fetchAPOD());
+    } catch {
+      document.querySelector('#app').innerHTML =
+        '<p class="error">NASA\'s servers are slow to respond right now — please try refreshing in a moment.</p>';
+    }
   }
 }
 
